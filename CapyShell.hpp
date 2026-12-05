@@ -14,6 +14,7 @@ public:
 	std::string command;
 	static void parseCommand(std::string& command)
 	{
+		//a better way to do this would be to use a map of commands but right now im focused on CapyManager. Feel free to make a PR.
 		while (true)
 		{
 			std::getline(std::cin, command);
@@ -41,13 +42,13 @@ public:
 				std::cout << "'exit' - used to return back to CapybaraSystemsOS" << "\n";
 				std::cout << "Put these keywords/commmands at the beginning of the line or else the parser won't be able to process them correctly!" << "\n";
 			}
-			if (command.substr(0, 4) == "echo")
-			{
-				std::cout << command.substr(5) << "\n";
-			}
-			else if (command.length() > 5 && command.substr(0, 4) == "echo")
+			if (command.length() < 5 && command.substr(0, 4) == "echo")
 			{
 				std::cout << "You need to include a string literal field after the 'echo' command to print things" << "\n";
+			}
+			if (command.substr(0, 4) == "echo" && command.length() > 4)
+			{
+				std::cout << command.substr(5) << "\n";
 			}
 			if (command.substr(0, 4) == "capy")
 			{
@@ -166,6 +167,8 @@ public:
 					std::cout << "Total RAM: " << statex.ullTotalPhys / (1024 * 1024) << " MB" << "\n";
 					std::cout << "Used RAM: " << (statex.ullTotalPhys - statex.ullAvailPhys) / (1024 * 1024) << " MB" << "\n";
 					std::cout << "Availible RAM: " << statex.ullAvailPhys / (1024 * 1024) << " MB" << "\n";
+					//"dont repeat yourself" - some guy
+					//im gonnam make a function for this later.
 					int regs[4] = { 0 };
 					__cpuid(regs, 0);
 					std::array<char, 13> vendor;
