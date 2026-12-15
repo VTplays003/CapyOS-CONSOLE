@@ -44,6 +44,7 @@ static void CapyManager()
 		return;
 	}
 	interactionManager.SetupConnectionWTools();
+	authSystem.SetupAuthTools(interactionManager);
 	std::cout << "You are now entering the Network Terminal" << "\n";
 	while (true)
 	{
@@ -402,11 +403,13 @@ static void TaskApp()
 			}
 			catch (const std::invalid_argument& e)
 			{
+				std::cout << "Error: " << e.what() << "\n";
 				std::cout << "Numbers only please. Task creation failed." << "\n";
 				continue;
 			}
 			catch (const std::out_of_range& e)
 			{
+				std::cout << "Error: " << e.what() << "\n"; 
 				std::cout << "Priority number is out of range. Task creation failed." << "\n";
 				continue;
 			}

@@ -15,6 +15,7 @@
 #include <chrono>
 #include <vector>
 #include <stdexcept>
+#include <list>
 #include <algorithm>
 #include <Windows.h>
 #include <wincred.h>
@@ -26,6 +27,7 @@ namespace ssl = net::ssl;
 namespace json = boost::json;
 using tcp = net::ip::tcp;
 
+
 class InteractionSystem
 {
 public:
@@ -33,6 +35,11 @@ public:
 	{
 		std::string host;
 		std::vector<std::string> AvailableTargets;
+		int authType = 0;
+		//the msvc might be vibe coded because for some damn reason it keeps
+		//giving me a warning for "authType is not init" BUT IT LITERALLY IS ON
+		//THE DAMN LINE ABOVE. IT'S ALSO ON THE WRONG LINE.
+		std::optional<std::string> authToken = std::nullopt;
 	};
 	void SetupConnectionWTools()
 	{
@@ -95,6 +102,7 @@ public:
 			std::cout << "Host or target is empty. Please check your input." << "\n";
 			return std::make_pair("", "");
 		}
+		//why the hell does this have to be so long?
 		else if (std::find(connections.at(host).AvailableTargets.begin(), connections.at(host).AvailableTargets.end(), target) == connections.at(host).AvailableTargets.end())
 		{
 			std::cout << "Target not found for the selected host. Please check your input." << "\n";
@@ -115,6 +123,10 @@ public:
 			}
 			std::cout << "\n";
 		}
+	}
+	std::unordered_map<std::string, HttpTarget>& AccessConnections()
+	{
+		return connections;
 	}
 private:
 	//there could be a better way of storing this, but for now this is how we will do it.
@@ -203,13 +215,11 @@ public:
 			net::io_context ioc;
 			ssl::context ctx(ssl::context::tls_client);
 
-			//configure SSL context
 			ctx.set_options(
 				ssl::context::default_workarounds |
 				ssl::context::no_sslv2 |
 				ssl::context::single_dh_use);
 
-			//load CA certificates - try multiple methods
 			beast::error_code ec;
 			ctx.set_default_verify_paths(ec);
 			if (ec)
@@ -217,14 +227,11 @@ public:
 				std::cerr << "Warning: Could not load default verify paths: " << ec.message() << std::endl;
 			}
 
-			//verification 
 			ctx.load_verify_file("cacert.pem", ec);
 			ctx.set_verify_mode(ssl::verify_peer);  
 
 			tcp::resolver resolver(ioc);
 			ssl::stream<beast::tcp_stream> stream(ioc, ctx);
-
-			//set hostname verification
 			if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str()))
 			{
 				beast::error_code ec{static_cast<int>(::ERR_get_error()), net::error::get_ssl_category()};
@@ -233,14 +240,12 @@ public:
 
 			beast::flat_buffer buffer;
 			http::response<http::string_body> res;
-			//resolve and connect to the server
+
 			auto endpoints = resolver.resolve(host, port);
 			net::connect(stream.lowest_layer(), endpoints);
 
-			//perform SSL handshake
 			stream.handshake(ssl::stream_base::client);
 
-			//request
 			http::request<http::string_body> req{ http::verb::get, target, 11 };
 			req.set(http::field::host, host);
 			req.set(http::field::user_agent, "CapyOS/0.2");
@@ -251,7 +256,6 @@ public:
 			json::value data = json::parse(res.body());
 			std::cout << "Network connection test successful!" << std::endl;
 
-			//cleanup: shutdown the SSL connection gracefully
 			beast::error_code close_ec;
 			stream.shutdown(close_ec);
 
@@ -283,7 +287,7 @@ public:
 		else
 		{
 			std::cout << "Invalid input. Please enter 'y' or 'n'." << "\n";
-			return exitTerminal(); // Recursively ask again
+			return exitTerminal(); 
 		}
 	}
 
@@ -293,18 +297,60 @@ private:
 class AuthorizationSystem 
 {
 public:
-	enum class AuthType
+	//when I tried to make connections from interactionSystem static it gave me the wall of text. i dont know why other than the fact it could
+	//be because you literally can't make an unordered_map static, but then, why not say that instead of giving me the wall of text taller than 
+	//the great wall of china
+	static void SetupAuthTools(InteractionSystem& interactionSys)
 	{
-		None,
-		Basic,
-		Bearer,
-		ApiKey,
-		OAuth2,
-		Cookie,
-		Digest,
-		HMAC,
-		MutualTLS
+		/*
+		struct HttpTarget
+	{
+		std::string host;
+		std::vector<std::string> AvailableTargets;
+		int authType = 0;
+		std::optional<std::string> authToken = std::nullopt;
 	};
+		*/
+		std::list<std::string> AuthTypes = { "None", "Basic", "Bearer", "ApiKey", "OAuth2", "Cookie", "Digest", "HMAC", "MutualTLS" };
+		auto& connections = interactionSys.AccessConnections();
+		std::cout << "Availible links: " << "\n";
+		for (const auto& connect : connections)
+		{
+			std::cout << connect.first << "\n";
+			std::cout << "Availible Endpoints for: " << connect.first << "\n";
+			for (const auto& targets : connect.second.AvailableTargets)
+			{
+				std::cout << targets << "\n";
+			}
+		}
+		std::cout << "Enter the host you want to set up authorization for (you will have to do research on the api authorization guides): " << "\n";
+		std::string hostInput;
+		std::string authInput;
+		std::getline(std::cin, hostInput);
+		auto it = connections.find(hostInput);
+		if (hostInput == it->first)
+		{
+			for (std::string auth : AuthTypes)
+			{
+				std::cout << auth << "\n";
+			}
+			std::cout << "Enter the authorization type for " << hostInput << ": " << "\n"; 
+			std::getline(std::cin, authInput);
+			auto findAuthType = std::find(AuthTypes.begin(), AuthTypes.end(), authInput);
+			if (findAuthType != AuthTypes.end())
+			{
+				std::cout << "You have selected: " << *findAuthType << "\n";
+				it->second.authType = AuthorizationSystem::Parse2AuthType(authInput, 0);
+			}
+			else
+			{
+				std::cout << "Invalid authorization type." << "\n";
+			}
+			std::cout << "It is now time to enter the authorization token for " << hostInput << "\n";
+			AuthorizationSystem::SetupCred(hostInput, it->second.authToken);
+		}
+	}
+	//yummy windows credential manager.
 	bool TestCredential()
 	{
 		CREDENTIALW credential = {};
@@ -335,14 +381,60 @@ public:
 		{
 			std::cout << readCred->CredentialBlob << "\n";
 			std::cout << readCred->CredentialBlobSize << "\n";
-			std::cout << "Credential Read Test: Success";
+			std::cout << "Credential Read Test: Success" << "\n";
 		}
 		else
 		{
 			std::cout << "Credential Read Test: Failure" << "\n";
+			CredFree(readCred);
 			return false;
 		}
 		CredFree(readCred);
 		return true;
+	}
+private:
+	enum class AuthType
+	{
+		None,
+		Basic,
+		Bearer,
+		ApiKey,
+		OAuth2,
+		Cookie,
+		Digest,
+		HMAC,
+		MutualTLS
+	};
+	static int Parse2AuthType(const std::string& input, int mode)
+	{
+		//WHERE ARE MY CURLY BRACES 
+		//idk who actually just auto completes my code for me but this looks weird.
+		if (mode == 0)
+		{
+			if (input == "None")
+				return static_cast<int>(AuthType::None);
+			else if (input == "Basic")
+				return static_cast<int>(AuthType::Basic);
+			else if (input == "Bearer")
+				return static_cast<int>(AuthType::Bearer);
+			else if (input == "ApiKey")
+				return static_cast<int>(AuthType::ApiKey);
+			else if (input == "OAuth2")
+				return static_cast<int>(AuthType::OAuth2);
+			else if (input == "Cookie")
+				return static_cast<int>(AuthType::Cookie);
+			else if (input == "Digest")
+				return static_cast<int>(AuthType::Digest);
+			else if (input == "HMAC")
+				return static_cast<int>(AuthType::HMAC);
+			else if (input == "MutualTLS")
+				return static_cast<int>(AuthType::MutualTLS);
+		}
+		throw std::invalid_argument("Invalid authorization type");
+	}
+	//different from auth tools because this is for the actual setup. SetupAuthTools is for selecting the auth type for a specific connection. This is for setting up the actual credentials.
+	static void SetupCred(std::string host, std::optional<std::string> authToken)
+	{
+		
 	}
 };
